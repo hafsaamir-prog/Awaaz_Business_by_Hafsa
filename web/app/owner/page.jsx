@@ -1,0 +1,131 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, clearSession, closeSocket, connectSocket, getSession } from '../../lib/api';
+import { speak, t } from '../../lib/i18n';
+import { useRecorder } from '../../lib/useRecorder';
+import CommandCard from '../../components/CommandCard';
+
+const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
+const BADGE = { done: '✅', failed: '❌', cancelled: '✖️', expired: '⌛', unsupported: '🙏', needs_input: '❓', ready: '👆', executing: '⏳', understanding: '⏳', listening: '👂' };
+
+export default function Owner() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [session, setSessionState] = useState(null);
+  const [activeId, setActiveId] = useState(null);
+  const [live, setLive] = useState({});
+  const [banner, setBanner] = useState('');
+  const { recording, error: micError, start, stop } = useRecorder();
+
+  useEffect(() => {
+    const s = getSession();
+    if (!s || s.user.role !== 'owner') return router.replace('/');
+    if (!s.user.onboarded) return router.replace('/onboarding');
+    setSessionState(s);
+  }, [router]);
+  const lang = session?.user.language || 'ur';
+  const L = (k) => t(lang, k);
+
+  const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api('/api/owner/dashboard'), enabled: !!session });
+  const hist = useQuery({ queryKey: ['commands'], queryFn: () => api('/api/owner/commands?limit=10'), enabled: !!session });
+
+  // live updates: tenant-scoped Socket.IO room (joined by the server from the verified token)
+  useEffect(() => {
+    if (!session) return;
+    const s = connectSocket();
+    if (!s) return;
+    const onStatus = ({ id, command }) => { if (command) setLive((m) => ({ ...m, [id]: command })); qc.invalidateQueries({ queryKey: ['commands'] }); };
+    const onStale = () => qc.invalidateQueries({ queryKey: ['dashboard'] });
+    s.on('command:status', onStatus); s.on('dashboard:stale', onStale);
+    return () => { s.off('command:status', onStatus); s.off('dashboard:stale', onStale); };
+  }, [session, qc]);
+
+  const cmd = useMemo(() => (activeId ? live[activeId] || hist.data?.find((c) => c.id === activeId) : null), [activeId, live, hist.data]);
+
+  // speak the important states aloud (best effort) so the owner does not need to read
+  useEffect(() => {
+    if (!cmd) return;
+    if (cmd.status === 'ready') speak(lang, L('confirm') + '؟');
+    if (cmd.status === 'needs_input') speak(lang, cmd.clarification?.kind === 'repeat' ? L('repeat') : L('sayMissing'));
+    if (cmd.status === 'unsupported') speak(lang, L('unsupported'));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cmd?.status]);
+
+  async function speakCommand(parentId) {
+    if (recording) return stop();
+    setBanner('');
+    const blob = await start();
+    if (!blob) return;
+    const form = new FormData();
+    form.set('audio', blob, 'command.webm');
+    form.set('language', lang);
+    if (parentId) form.set('parentId', parentId);
+    // test/demo hook only: the API ignores this unless AI_MODE=mock
+    if (process.env.NEXT_PUBLIC_ENABLE_MOCK) { const m = localStorage.getItem('awaaz.mockTranscript'); if (m) form.set('mockTranscript', m); }
+    try {
+      const r = await api('/api/owner/commands/voice', { method: 'POST', form });
+      setActiveId(r.id);
+      setLive((m) => ({ ...m, [r.id]: { id: r.id, status: 'listening' } }));
+    } catch (e) { setBanner(e.code === 'VOICE_UNAVAILABLE' ? L('serverDown') : L('failed')); }
+  }
+
+  const MOCK = !!process.env.NEXT_PUBLIC_ENABLE_MOCK;
+  const [typed, setTyped] = useState('');
+  // Mock mode (no speech model): type the command in English instead of speaking it.
+  async function sendTyped() {
+    if (!typed.trim()) return;
+    setBanner('');
+    try {
+      const r = await api('/api/owner/commands/text', { method: 'POST', body: { text: typed.trim(), language: lang } });
+      setActiveId(r.id);
+      setLive((m) => ({ ...m, [r.id]: { id: r.id, status: 'listening' } }));
+      setTyped('');
+    } catch (e) { setBanner(L('failed')); }
+  }
+
+  const act = (path, body) => api(`/api/owner/commands/${activeId}/${path}`, { method: 'POST', body }).then((c) => { setLive((m) => ({ ...m, [c.id]: c })); qc.invalidateQueries({ queryKey: ['commands'] }); });
+  const logout = () => { closeSocket(); clearSession(); router.replace('/'); };
+
+  if (!session) return null;
+  return (
+    <main className="mx-auto max-w-md p-4 pb-16 flex flex-col gap-5" dir="rtl">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">🏪 {session.user.businessName}</h1>
+        <button onClick={logout} aria-label={L('logout')} className="h-12 w-12 rounded-full bg-slate-200 text-2xl">⎋</button>
+      </header>
+
+      <section className="grid grid-cols-2 gap-3" data-testid="summary">
+        <div className="rounded-2xl bg-white p-4 shadow"><div className="text-lg">📈 {L('todaySales')}</div><div dir="ltr" data-testid="today-sales" className="text-3xl font-bold">{money(dash.data?.todaySales)}</div></div>
+        <div className="rounded-2xl bg-white p-4 shadow"><div className="text-lg">⏳ {L('pendingDues')}</div><div dir="ltr" data-testid="pending-dues" className="text-3xl font-bold">{money(dash.data?.pendingDues)}</div></div>
+      </section>
+
+      <div className="flex flex-col items-center gap-2">
+        <button data-testid="mic" onClick={() => speakCommand(null)} aria-label={L('tapToSpeak')}
+          className={`h-44 w-44 rounded-full text-7xl text-white shadow-xl ${recording ? 'bg-red-600 pulse' : 'bg-emerald-700'}`}>{recording ? '⏹️' : '🎙️'}</button>
+        <p className="text-xl">{recording ? L('tapToStop') : L('tapToSpeak')}</p>
+        {MOCK && (
+          <form className="w-full flex gap-2" dir="ltr" onSubmit={(e) => { e.preventDefault(); sendTyped(); }}>
+            <input data-testid="mock-text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder='Mock mode: type a command, e.g. "Invoice Rs. 12000 to Ahmed for a sewing machine"' className="flex-1 h-14 rounded-xl border-2 border-slate-400 px-3 text-lg" />
+            <button data-testid="mock-send" className="h-14 px-5 rounded-xl bg-emerald-700 text-white text-xl">Send</button>
+          </form>
+        )}
+        {(banner || micError) && <p role="alert" className="text-xl text-red-700">⚠️ {banner || L('voiceError')}</p>}
+      </div>
+
+      <CommandCard cmd={cmd} lang={lang} recording={recording}
+        onConfirm={() => act('confirm')} onCancel={() => act('cancel')} onChoose={(b) => act('choose', b)} onSpeakMissing={() => speakCommand(activeId)} />
+
+      <section aria-label={L('history')} className="flex flex-col gap-2">
+        <h2 className="text-xl font-bold">🕘 {L('history')}</h2>
+        {(hist.data || []).map((c) => (
+          <button key={c.id} data-testid="history-row" onClick={() => setActiveId(c.id)} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow text-start">
+            <span className="text-3xl">{BADGE[c.status] || '•'}</span>
+            <span dir="auto" className="flex-1 truncate text-lg">{c.transcript || '…'}</span>
+          </button>
+        ))}
+      </section>
+    </main>
+  );
+}

@@ -1,0 +1,13 @@
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+python-multipart==0.0.*
+# speech-to-text (MIT)
+faster-whisper==1.1.*
+# translation (code Apache-2.0; NLLB weights CC-BY-NC-4.0, see translate.py)
+transformers==4.46.*
+torch>=2.2
+sentencepiece
+# evaluation + tests
+jiwer==3.*
+pytest
+httpx

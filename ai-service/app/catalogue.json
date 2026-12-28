@@ -1,0 +1,13 @@
+{
+  "create_invoice": "Create and send an invoice. params: customerName, items[{name, quantity (default 1), unitPrice}]. If the owner gives only a total for one thing, use quantity 1 and unitPrice = total.",
+  "record_payment": "Record a payment received from a customer. params: customerName, amount, invoiceNumber (optional).",
+  "add_stock": "Add stock of a product. params: productName, quantity, unitPrice (optional, sets the selling price).",
+  "set_price": "Change the selling price of a product. params: productName, unitPrice.",
+  "add_customer": "Create a customer. params: name, phone (optional).",
+  "send_reminder": "Send a payment reminder to a customer. params: customerName, invoiceNumber (optional).",
+  "apply_discount": "Reduce the total of a customer invoice (default: their latest). params: customerName, amount, invoiceNumber (optional).",
+  "query_sales": "Question: how much was sold. params: period = today | week | month.",
+  "query_dues": "Question: who owes money / how much does one customer owe. params: customerName (optional).",
+  "query_best_customer": "Question: who is the best customer (by purchases). params: period = today | week | month.",
+  "query_stock": "Question: how much stock is left. params: productName (optional)."
+}
