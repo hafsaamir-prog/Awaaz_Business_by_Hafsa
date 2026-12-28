@@ -5,6 +5,7 @@ Audio is held in memory; decoding uses a temporary file that is deleted immediat
 """
 import json
 import time
+import urllib.error
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
@@ -34,9 +35,15 @@ def health():
 
 def _understand(text: str, language: str, context: str | None):
     t0 = time.time()
-    english = translate.translate(text, language)
+    try:
+        english = translate.translate(text, language)
+    except urllib.error.URLError as e:
+        raise HTTPException(502, f"translator/LLM unreachable: {e.reason}")
     t1 = time.time()
-    raw = llm.interpret(english, json.loads(context) if context else None)
+    try:
+        raw = llm.interpret(english, json.loads(context) if context else None)
+    except urllib.error.URLError as e:
+        raise HTTPException(502, f"LLM service unreachable: {e.reason}")
     return english, raw, {"translate_ms": int((t1 - t0) * 1000), "understand_ms": int((time.time() - t1) * 1000)}
 
 
@@ -46,6 +53,8 @@ async def transcribe(audio: UploadFile = File(...), language: str = Form(...)):
         return stt.transcribe(await _audio(audio), _lang(language))
     except stt.AudioTooLong as e:
         raise HTTPException(413, str(e))
+    except stt.AudioDecodeError as e:
+        raise HTTPException(415, str(e))
 
 
 @app.post("/process")
@@ -56,6 +65,8 @@ async def process(audio: UploadFile = File(...), language: str = Form(...), cont
         s = stt.transcribe(await _audio(audio), lang)
     except stt.AudioTooLong as e:
         raise HTTPException(413, str(e))
+    except stt.AudioDecodeError as e:
+        raise HTTPException(415, str(e))
     stt_ms = int((time.time() - t0) * 1000)
     if not s["text"]:
         return {"transcript": "", "english": "", "confidence": s["confidence"], "raw": {"actions": [], "unsupported": [], "confidence": 0.0}, "timings": {"stt_ms": stt_ms}}

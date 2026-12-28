@@ -30,7 +30,15 @@ services:
   ai:
     build: ./ai-service
     profiles: ['ai']          # docker compose --profile ai up -d   (downloads models on first run)
-    environment: { AI_MODE: real, OLLAMA_URL: 'http://ollama:11434' }
+    environment:
+      AI_MODE: real
+      OLLAMA_URL: 'http://ollama:11434'
+      WHISPER_MODEL: '${WHISPER_MODEL:-small}'
+      WHISPER_DEVICE: '${WHISPER_DEVICE:-cpu}'
+      WHISPER_COMPUTE: '${WHISPER_COMPUTE:-int8}'
+      WHISPER_VAD: '${WHISPER_VAD:-true}'
+      TRANSLATOR: '${TRANSLATOR:-nllb}'
+      LLM_MODEL: '${LLM_MODEL:-qwen2.5:7b-instruct}'
     ports: ['8000:8000']
     volumes: ['audio:/data/audio', 'hf-cache:/root/.cache/huggingface']
 
@@ -43,7 +51,15 @@ services:
     build: ./api
     profiles: ['app']
     env_file: ./.env
-    environment: { MONGO_URI: 'mongodb://mongo:27017/awaaz', REDIS_URL: 'redis://redis:6379', KAFKA_BROKERS: 'kafka:29092', RUN_WORKERS: 'false', AUDIO_DIR: /data/audio }
+    environment:
+      MONGO_URI: 'mongodb://mongo:27017/awaaz'
+      REDIS_URL: 'redis://redis:6379'
+      KAFKA_BROKERS: 'kafka:29092'
+      AI_SERVICE_URL: 'http://ai:8000'
+      CODESPACE_NAME: '${CODESPACE_NAME:-}'
+      GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: '${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}'
+      RUN_WORKERS: 'false'
+      AUDIO_DIR: /data/audio
     ports: ['4000:4000']
     volumes: ['audio:/data/audio']
     depends_on: { mongo: { condition: service_healthy }, redis: { condition: service_started }, kafka: { condition: service_started } }
@@ -53,7 +69,12 @@ services:
     profiles: ['app']
     command: node src/workers.js
     env_file: ./.env
-    environment: { MONGO_URI: 'mongodb://mongo:27017/awaaz', REDIS_URL: 'redis://redis:6379', KAFKA_BROKERS: 'kafka:29092', AUDIO_DIR: /data/audio }
+    environment:
+      MONGO_URI: 'mongodb://mongo:27017/awaaz'
+      REDIS_URL: 'redis://redis:6379'
+      KAFKA_BROKERS: 'kafka:29092'
+      AI_SERVICE_URL: 'http://ai:8000'
+      AUDIO_DIR: /data/audio
     volumes: ['audio:/data/audio']
     depends_on: { mongo: { condition: service_healthy }, kafka: { condition: service_started } }
 

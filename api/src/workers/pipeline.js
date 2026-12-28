@@ -12,7 +12,7 @@ const MIN_STT = 0.4;
 const MIN_UNDERSTANDING = 0.5;
 
 async function handle(event) {
-  const { commandId, audioPath, text, mockTranscript, language, parentId, requestId } = event;
+  const { commandId, audioPath, mimeType, text, mockTranscript, language, parentId, requestId } = event;
   const log = logger.child({ requestId, commandId, group: T.GROUPS.PIPELINE });
   try {
     await commands.setStatus(commandId, 'understanding', {}, requestId);
@@ -25,8 +25,12 @@ async function handle(event) {
     }
 
     let out;
-    try { out = await ai.run({ audioPath, text, mockTranscript, language, context: previous ? { previous } : undefined }); }
+    try { out = await ai.run({ audioPath, mimeType, text, mockTranscript, language, context: previous ? { previous } : undefined }); }
     catch (e) {
+      if (e instanceof ai.AiAudioError) {
+        log.warn({ err: e.message, code: e.code }, 'ai rejected audio');
+        return commands.setStatus(commandId, 'failed', { error: e.code }, requestId);
+      }
       if (e.code !== 'AI_UNAVAILABLE') throw e;
       log.error({ err: e.message }, 'ai unavailable');
       return commands.setStatus(commandId, 'failed', { error: 'ai_unavailable' }, requestId);

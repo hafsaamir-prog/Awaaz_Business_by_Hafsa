@@ -26,7 +26,12 @@ router.post('/onboarding', upload.single('audio'), audioChecked, validate(z.obje
   if (config.aiMode === 'mock' && req.body.mockText) name = req.body.mockText.trim();
   else if (req.file) {
     const p = await require('../services/commands').saveAudioForOnboarding(req.file.buffer);
-    try { name = (await ai.transcribe({ audioPath: p, language: req.body.language })).text; } finally { await fs.rm(p, { force: true }); }
+    try { name = (await ai.transcribe({ audioPath: p, mimeType: req.file.mimetype, language: req.body.language })).text; }
+    catch (e) {
+      if (e.code === 'AI_UNAVAILABLE') throw new HttpError(503, 'VOICE_UNAVAILABLE', 'Speech service is unavailable right now. Please try again.');
+      if (e instanceof ai.AiAudioError) throw new HttpError(e.status || 422, e.code.toUpperCase(), e.message);
+      throw e;
+    } finally { await fs.rm(p, { force: true }); }
   }
   if (!name) throw new HttpError(422, 'NAME_UNCLEAR', 'Could not hear the business name. Please say it again.');
   await Business.updateOne({ _id: currentTenant() }, { $set: { language: req.body.language, name: name.slice(0, 80) } });
@@ -60,7 +65,7 @@ const body = z.object({ language: z.enum(LANGS), parentId: z.string().regex(/^[a
 router.post('/commands/voice', upload.single('audio'), audioChecked, validate(body), async (req, res) => {
   const mock = config.aiMode === 'mock';
   if (!req.file && !(mock && req.body.mockTranscript)) throw new HttpError(422, 'AUDIO_REQUIRED', 'Audio file required');
-  const cmd = await commands.submit({ audio: req.file?.buffer, mockTranscript: mock ? req.body.mockTranscript : undefined, language: req.body.language, parentId: req.body.parentId, requestId: req.id });
+  const cmd = await commands.submit({ audio: req.file?.buffer, mimeType: req.file?.mimetype, mockTranscript: mock ? req.body.mockTranscript : undefined, language: req.body.language, parentId: req.body.parentId, requestId: req.id });
   res.status(202).json({ id: String(cmd._id), status: cmd.status });
 });
 

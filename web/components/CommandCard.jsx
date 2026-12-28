@@ -40,7 +40,7 @@ function Result({ r, L }) {
   );
 }
 
-export default function CommandCard({ cmd, lang, onConfirm, onCancel, onChoose, onSpeakMissing, recording }) {
+export default function CommandCard({ cmd, lang, onConfirm, onCancel, onChoose, onSpeakMissing, onRetry, recording }) {
   const L = (k) => t(lang, k);
   if (!cmd) return null;
   const c = cmd.clarification;
@@ -64,7 +64,12 @@ export default function CommandCard({ cmd, lang, onConfirm, onCancel, onChoose, 
         </>
       )}
 
-      {cmd.status === 'needs_input' && c?.kind === 'repeat' && <p className="text-2xl">🔁 {L('repeat')}</p>}
+      {cmd.status === 'needs_input' && c?.kind === 'repeat' && (
+        <div className="flex flex-col gap-3">
+          <p className="text-2xl">🔁 {L('repeat')}</p>
+          {onRetry && <button data-testid="retry-mic" onClick={onRetry} className={`h-20 rounded-3xl text-white text-3xl ${recording ? 'bg-red-600 pulse' : 'bg-emerald-700'}`}>{recording ? '⏹️' : '🎙️'}</button>}
+        </div>
+      )}
       {cmd.status === 'needs_input' && c?.kind === 'missing' && (
         <div className="flex flex-col gap-3 text-2xl">
           <p>❓ {L('sayMissing')} {c.fields.map((f) => L(f.field)).join('، ')}</p>

@@ -53,13 +53,21 @@ export default function Owner() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cmd?.status]);
 
+  function audioExt(blob) {
+    const type = String(blob?.type || '').toLowerCase();
+    if (type.includes('ogg')) return 'ogg';
+    if (type.includes('mp4') || type.includes('m4a')) return 'm4a';
+    if (type.includes('wav')) return 'wav';
+    return 'webm';
+  }
+
   async function speakCommand(parentId) {
     if (recording) return stop();
     setBanner('');
     const blob = await start();
     if (!blob) return;
     const form = new FormData();
-    form.set('audio', blob, 'command.webm');
+    form.set('audio', blob, `command.${audioExt(blob)}`);
     form.set('language', lang);
     if (parentId) form.set('parentId', parentId);
     // test/demo hook only: the API ignores this unless AI_MODE=mock
@@ -115,7 +123,7 @@ export default function Owner() {
       </div>
 
       <CommandCard cmd={cmd} lang={lang} recording={recording}
-        onConfirm={() => act('confirm')} onCancel={() => act('cancel')} onChoose={(b) => act('choose', b)} onSpeakMissing={() => speakCommand(activeId)} />
+        onConfirm={() => act('confirm')} onCancel={() => act('cancel')} onChoose={(b) => act('choose', b)} onSpeakMissing={() => speakCommand(activeId)} onRetry={() => speakCommand(null)} />
 
       <section aria-label={L('history')} className="flex flex-col gap-2">
         <h2 className="text-xl font-bold">🕘 {L('history')}</h2>

@@ -23,13 +23,13 @@ async function saveAudio(buffer) {
 }
 
 // Called by the API when the owner speaks (or injects text in mock mode).
-async function submit({ audio, text, mockTranscript, language, parentId, requestId }) {
+async function submit({ audio, mimeType, text, mockTranscript, language, parentId, requestId }) {
   const tenantId = currentTenant();
   const cmd = await VoiceCommand.create({ requestId, language, status: 'listening', expiresAt: expiry() });
   let audioPath;
   try {
     if (audio) audioPath = await saveAudio(audio);
-    await bus.publish(T.VOICE_RECEIVED, 'voice.command.received', tenantId, { commandId: String(cmd._id), audioPath, text, mockTranscript, language, parentId }, requestId);
+    await bus.publish(T.VOICE_RECEIVED, 'voice.command.received', tenantId, { commandId: String(cmd._id), audioPath, mimeType, text, mockTranscript, language, parentId }, requestId);
   } catch (e) {
     if (audioPath) await fs.rm(audioPath, { force: true });
     await VoiceCommand.updateOne({ _id: cmd._id }, { status: 'failed', error: 'voice_unavailable' });
