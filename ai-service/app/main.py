@@ -37,13 +37,13 @@ def _understand(text: str, language: str, context: str | None):
     t0 = time.time()
     try:
         english = translate.translate(text, language)
-    except urllib.error.URLError as e:
-        raise HTTPException(502, f"translator/LLM unreachable: {e.reason}")
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise HTTPException(502, f"translator/LLM unreachable or timed out: {e}")
     t1 = time.time()
     try:
         raw = llm.interpret(english, json.loads(context) if context else None)
-    except urllib.error.URLError as e:
-        raise HTTPException(502, f"LLM service unreachable: {e.reason}")
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise HTTPException(502, f"LLM service unreachable or timed out: {e}")
     return english, raw, {"translate_ms": int((t1 - t0) * 1000), "understand_ms": int((time.time() - t1) * 1000)}
 
 
@@ -70,7 +70,13 @@ async def process(audio: UploadFile = File(...), language: str = Form(...), cont
     stt_ms = int((time.time() - t0) * 1000)
     if not s["text"]:
         return {"transcript": "", "english": "", "confidence": s["confidence"], "raw": {"actions": [], "unsupported": [], "confidence": 0.0}, "timings": {"stt_ms": stt_ms}}
-    english, raw, timings = _understand(s["text"], lang, context)
+    try:
+        english, raw, timings = _understand(s["text"], lang, context)
+    except HTTPException as e:
+        # Preserve the successful STT transcript even if translation/LLM times out on slow CPU hosts.
+        if e.status_code == 502:
+            return {"transcript": s["text"], "english": "", "confidence": s["confidence"], "error": "llm_timeout", "raw": {"actions": [], "unsupported": [], "confidence": 0.0}, "timings": {"stt_ms": stt_ms}}
+        raise
     return {"transcript": s["text"], "english": english, "confidence": s["confidence"], "raw": raw, "timings": {"stt_ms": stt_ms, **timings}}
 
 

@@ -10,6 +10,8 @@ import urllib.request
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")  # Apache-2.0 weights; use qwen2.5:3b-instruct on small machines
+OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT_SEC", "180"))
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
 
 _CATALOGUE = json.load(open(os.path.join(os.path.dirname(__file__), "catalogue.json"), encoding="utf-8"))
 
@@ -37,8 +39,14 @@ Still missing: {missing}
 Fill the missing details from the new text and return the COMPLETE actions array."""
 
 
-def _chat(system: str, user: str, as_json: bool, timeout: int = 90) -> str:
-    body = {"model": MODEL, "stream": False, "options": {"temperature": 0}, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+def _chat(system: str, user: str, as_json: bool, timeout: int = OLLAMA_TIMEOUT, num_predict: int = 256) -> str:
+    body = {
+        "model": MODEL,
+        "stream": False,
+        "keep_alive": "15m",
+        "options": {"temperature": 0, "num_ctx": OLLAMA_NUM_CTX, "num_predict": num_predict},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    }
     if as_json:
         body["format"] = "json"
     req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -86,4 +94,5 @@ def translate(text: str, language_name: str) -> str:
         "Keep customer names, product names, phone numbers, and rupee amounts accurate. Output only the English translation.",
         text,
         as_json=False,
+        num_predict=120,
     ).strip()

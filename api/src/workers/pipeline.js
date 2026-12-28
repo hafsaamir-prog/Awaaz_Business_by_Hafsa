@@ -40,6 +40,12 @@ async function handle(event) {
     const base = { transcript: out.transcript, english: out.english, confidence: out.confidence };
     const cmd = await VoiceCommand.findById(commandId);
 
+    // STT succeeded but translation/LLM timed out on slow CPU: keep transcript visible on screen
+    if (out.error === 'llm_timeout') {
+      log.warn({ transcriptLen: out.transcript?.length || 0 }, 'llm timeout after successful stt');
+      return commands.setStatus(commandId, 'failed', { ...base, error: 'ai_unavailable' }, requestId);
+    }
+
     // (1) unclear audio / low confidence -> ask to repeat, never guess
     if (!out.transcript || out.confidence < MIN_STT) {
       return commands.setStatus(commandId, 'needs_input', { ...base, clarification: { kind: 'repeat' }, expiresAt: commands.expiry() }, requestId);
