@@ -5,7 +5,7 @@ const config = require('../config');
 const { requireAuth } = require('../middleware/auth');
 const { upload, audioChecked } = require('../middleware/upload');
 const { validate, HttpError } = require('../middleware/common');
-const { Business } = require('../models/global');
+const { Business, User } = require('../models/global');
 const { Customer, Invoice, VoiceCommand } = require('../models/tenant');
 const commands = require('../services/commands');
 const dashboard = require('../services/dashboard');
@@ -18,6 +18,16 @@ const LANGS = config.languages;
 router.get('/me', async (req, res) => {
   const biz = await Business.findById(currentTenant()).lean();
   res.json({ role: 'owner', language: biz.language, businessName: biz.name, onboarded: !!biz.name });
+});
+
+// Change owner UI & speech recognition language at any time after onboarding.
+router.patch('/language', validate(z.strictObject({ language: z.enum(LANGS) })), async (req, res) => {
+  const { language } = req.body;
+  await Promise.all([
+    Business.updateOne({ _id: currentTenant() }, { $set: { language } }),
+    User.updateOne({ _id: req.auth.userId }, { $set: { language } }),
+  ]);
+  res.json({ language });
 });
 
 // Onboarding: language (chosen from native-script buttons) + business name SPOKEN.

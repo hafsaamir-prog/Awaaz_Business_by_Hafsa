@@ -76,4 +76,14 @@ def interpret(english: str, context: dict | None = None) -> dict:
 
 
 def translate(text: str, language_name: str) -> str:
-    return _chat(f"Translate this {language_name} business sentence to English. Keep names and numbers. Output only the translation.", text, as_json=False).strip()
+    hint = ""
+    if language_name == "Punjabi":
+        hint = " The text may be written in Gurmukhi or Shahmukhi script."
+    elif language_name == "Saraiki":
+        hint = " The text may be written in Saraiki/Urdu script (transcribed with an Urdu speech model)."
+    return _chat(
+        f"Translate this {language_name} small-business voice command to natural English.{hint} "
+        "Keep customer names, product names, phone numbers, and rupee amounts accurate. Output only the English translation.",
+        text,
+        as_json=False,
+    ).strip()

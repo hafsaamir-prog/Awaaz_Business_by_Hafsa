@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, clearSession, closeSocket, connectSocket, getSession } from '../../lib/api';
-import { speak, t } from '../../lib/i18n';
+import { api, clearSession, closeSocket, connectSocket, getSession, setSession } from '../../lib/api';
+import { LANGS, meta, speak, t } from '../../lib/i18n';
 import { useRecorder } from '../../lib/useRecorder';
 import CommandCard from '../../components/CommandCard';
 
@@ -17,6 +17,8 @@ export default function Owner() {
   const [activeId, setActiveId] = useState(null);
   const [live, setLive] = useState({});
   const [banner, setBanner] = useState('');
+  const [langOpen, setLangOpen] = useState(false);
+  const [langBusy, setLangBusy] = useState(false);
   const { recording, error: micError, start, stop } = useRecorder();
 
   useEffect(() => {
@@ -94,15 +96,58 @@ export default function Owner() {
   }
 
   const act = (path, body) => api(`/api/owner/commands/${activeId}/${path}`, { method: 'POST', body }).then((c) => { setLive((m) => ({ ...m, [c.id]: c })); qc.invalidateQueries({ queryKey: ['commands'] }); });
+  async function switchLanguage(nextLang) {
+    if (nextLang === lang) { setLangOpen(false); return; }
+    setBanner(''); setLangBusy(true);
+    try {
+      const r = await api('/api/owner/language', { method: 'PATCH', body: { language: nextLang } });
+      const updated = { ...session, user: { ...session.user, language: r.language } };
+      setSession(updated);
+      setSessionState(updated);
+      setLangOpen(false);
+      speak(r.language, meta(r.language).native);
+    } catch { setBanner(L('failed')); }
+    finally { setLangBusy(false); }
+  }
   const logout = () => { closeSocket(); clearSession(); router.replace('/'); };
 
   if (!session) return null;
   return (
-    <main className="mx-auto max-w-md p-4 pb-16 flex flex-col gap-5" dir="rtl">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">🏪 {session.user.businessName}</h1>
-        <button onClick={logout} aria-label={L('logout')} className="h-12 w-12 rounded-full bg-slate-200 text-2xl">⎋</button>
+    <main className="mx-auto max-w-md p-4 pb-16 flex flex-col gap-5" dir={meta(lang).dir}>
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold truncate">🏪 {session.user.businessName}</h1>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            data-testid="lang-switch"
+            onClick={() => setLangOpen((v) => !v)}
+            aria-label={L('changeLanguage')}
+            aria-expanded={langOpen}
+            className="h-12 px-3 rounded-full bg-white border-2 border-emerald-700 text-lg font-bold shadow whitespace-nowrap"
+          >
+            🌐 {meta(lang).native}
+          </button>
+          <button onClick={logout} aria-label={L('logout')} className="h-12 w-12 rounded-full bg-slate-200 text-2xl">⎋</button>
+        </div>
       </header>
+
+      {langOpen && (
+        <section data-testid="lang-menu" aria-label={L('changeLanguage')} className="rounded-2xl bg-white p-3 shadow-lg border-2 border-emerald-700 flex flex-col gap-2">
+          <div className="text-lg font-bold text-center">🌐 {L('changeLanguage')}</div>
+          <div className="grid grid-cols-2 gap-2">
+            {LANGS.map((l) => (
+              <button
+                key={l.code}
+                data-testid={`switch-lang-${l.code}`}
+                disabled={langBusy}
+                onClick={() => switchLanguage(l.code)}
+                className={`h-14 rounded-xl text-2xl border-2 transition ${l.code === lang ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white border-slate-300 active:bg-emerald-100'} disabled:opacity-50`}
+              >
+                {l.native}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="grid grid-cols-2 gap-3" data-testid="summary">
         <div className="rounded-2xl bg-white p-4 shadow"><div className="text-lg">📈 {L('todaySales')}</div><div dir="ltr" data-testid="today-sales" className="text-3xl font-bold">{money(dash.data?.todaySales)}</div></div>
