@@ -19,19 +19,46 @@ export default function Owner() {
   const [banner, setBanner] = useState('');
   const [langOpen, setLangOpen] = useState(false);
   const [langBusy, setLangBusy] = useState(false);
-  const { recording, error: micError, start, stop } = useRecorder();
+  const { recording, seconds, error: micError, start, stop } = useRecorder();
 
   useEffect(() => {
     const s = getSession();
     if (!s || s.user.role !== 'owner') return router.replace('/');
     if (!s.user.onboarded) return router.replace('/onboarding');
     setSessionState(s);
+    // Sync latest saved language & business name from the server in case localStorage is stale.
+    api('/api/owner/me').then((me) => {
+      if (me?.language && me.language !== s.user.language) {
+        const synced = { ...s, user: { ...s.user, language: me.language, businessName: me.businessName || s.user.businessName } };
+        setSession(synced);
+        setSessionState(synced);
+      }
+    }).catch(() => {});
   }, [router]);
   const lang = session?.user.language || 'ur';
   const L = (k) => t(lang, k);
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = meta(lang).dir;
+    }
+  }, [lang]);
+
+  const health = useQuery({ queryKey: ['health'], queryFn: () => api('/health'), enabled: !!session, staleTime: 30_000 });
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api('/api/owner/dashboard'), enabled: !!session });
-  const hist = useQuery({ queryKey: ['commands'], queryFn: () => api('/api/owner/commands?limit=10'), enabled: !!session });
+  const hist = useQuery({
+    queryKey: ['commands'],
+    queryFn: () => api('/api/owner/commands?limit=10'),
+    enabled: !!session,
+    // Polling fallback so UI never stays stuck on "listening"/"understanding" if Socket.IO drops on Codespaces.
+    refetchInterval: (query) => {
+      const rows = query.state.data || [];
+      const hasPending = rows.some((c) => ['listening', 'understanding', 'executing'].includes(c.status));
+      const activePending = activeId && ['listening', 'understanding', 'executing'].includes(live[activeId]?.status);
+      return hasPending || activePending ? 1500 : false;
+    },
+  });
 
   // live updates: tenant-scoped Socket.IO room (joined by the server from the verified token)
   useEffect(() => {
@@ -106,7 +133,9 @@ export default function Owner() {
       setSessionState(updated);
       setLangOpen(false);
       speak(r.language, meta(r.language).native);
-    } catch { setBanner(L('failed')); }
+    } catch (e) {
+      setBanner(`${L('failed')} (${e.status || 'network'}: ${e.message || 'API error'})`);
+    }
     finally { setLangBusy(false); }
   }
   const logout = () => { closeSocket(); clearSession(); router.replace('/'); };
@@ -154,10 +183,16 @@ export default function Owner() {
         <div className="rounded-2xl bg-white p-4 shadow"><div className="text-lg">⏳ {L('pendingDues')}</div><div dir="ltr" data-testid="pending-dues" className="text-3xl font-bold">{money(dash.data?.pendingDues)}</div></div>
       </section>
 
+      {health.data?.aiMode === 'mock' && (
+        <div role="alert" dir="ltr" className="rounded-2xl bg-amber-100 border-2 border-amber-500 p-3 text-sm text-amber-900">
+          <b>AI_MODE=mock</b> is active on the API — microphone audio is ignored. Set <code>AI_MODE=real</code> in root <code>.env</code> and restart API &amp; workers.
+        </div>
+      )}
+
       <div className="flex flex-col items-center gap-2">
         <button data-testid="mic" onClick={() => speakCommand(null)} aria-label={L('tapToSpeak')}
           className={`h-44 w-44 rounded-full text-7xl text-white shadow-xl ${recording ? 'bg-red-600 pulse' : 'bg-emerald-700'}`}>{recording ? '⏹️' : '🎙️'}</button>
-        <p className="text-xl">{recording ? L('tapToStop') : L('tapToSpeak')}</p>
+        <p className="text-xl font-bold">{recording ? `${L('tapToStop')} (${seconds}s)` : `${L('tapToSpeak')} · ${meta(lang).native}`}</p>
         {MOCK && (
           <form className="w-full flex gap-2" dir="ltr" onSubmit={(e) => { e.preventDefault(); sendTyped(); }}>
             <input data-testid="mock-text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder='Mock mode: type a command, e.g. "Invoice Rs. 12000 to Ahmed for a sewing machine"' className="flex-1 h-14 rounded-xl border-2 border-slate-400 px-3 text-lg" />

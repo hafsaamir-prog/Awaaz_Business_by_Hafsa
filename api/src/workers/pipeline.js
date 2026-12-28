@@ -8,8 +8,10 @@ const { VoiceCommand } = require('../models/tenant');
 const { validateInterpretation } = require('../actions/schemas');
 const commands = require('../services/commands');
 
-const MIN_STT = 0.4;
-const MIN_UNDERSTANDING = 0.5;
+// Whisper "small" on regional languages (ur/pa/ps/sd/skr) frequently scores 0.25-0.38 on valid speech;
+// empty transcripts and near-zero silence are still caught and asked to repeat.
+const MIN_STT = Number(process.env.MIN_STT_CONFIDENCE || 0.2);
+const MIN_UNDERSTANDING = Number(process.env.MIN_UNDERSTANDING_CONFIDENCE || 0.4);
 
 async function handle(event) {
   const { commandId, audioPath, mimeType, text, mockTranscript, language, parentId, requestId } = event;

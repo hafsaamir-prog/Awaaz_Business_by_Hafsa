@@ -1,5 +1,5 @@
 'use client';
-import { t } from '../lib/i18n';
+import { meta, t } from '../lib/i18n';
 
 const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
 const ICON = { create_invoice: '🧾', record_payment: '💰', add_stock: '📦', set_price: '🏷️', add_customer: '👤', send_reminder: '🔔', apply_discount: '✂️', query_sales: '📈', query_dues: '⏳', query_best_customer: '🏆', query_stock: '📋' };
@@ -47,7 +47,11 @@ export default function CommandCard({ cmd, lang, onConfirm, onCancel, onChoose, 
   return (
     <section data-testid="command-card" data-status={cmd.status} className="rounded-3xl bg-white shadow-lg p-5 flex flex-col gap-4">
       {cmd.transcript && (
-        <div className="text-lg text-slate-600"><span aria-hidden>🗣️</span> {L('youSaid')}: <b dir="auto">“{cmd.transcript}”</b></div>
+        <div className="text-lg text-slate-600">
+          <span aria-hidden>🗣️</span> {L('youSaid')}
+          {cmd.language && <span className="mx-1 rounded bg-slate-100 px-2 py-0.5 text-sm text-slate-700">{meta(cmd.language).native}</span>}
+          : <b dir="auto">“{cmd.transcript}”</b>
+        </div>
       )}
 
       {['listening', 'understanding'].includes(cmd.status) && (
