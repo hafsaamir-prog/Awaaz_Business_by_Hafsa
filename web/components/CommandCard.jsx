@@ -45,12 +45,12 @@ export default function CommandCard({ cmd, lang, onConfirm, onCancel, onChoose, 
   if (!cmd) return null;
   const c = cmd.clarification;
   return (
-    <section data-testid="command-card" data-status={cmd.status} className="rounded-3xl bg-white shadow-lg p-5 flex flex-col gap-4">
+    <section data-testid="command-card" data-status={cmd.status} className="rounded-3xl bg-white shadow-lg p-5 flex flex-col gap-4 overflow-hidden">
       {cmd.transcript && (
-        <div className="text-lg text-slate-600">
+        <div className="text-lg text-slate-600 break-words [overflow-wrap:anywhere]">
           <span aria-hidden>🗣️</span> {L('youSaid')}
-          {cmd.language && <span className="mx-1 rounded bg-slate-100 px-2 py-0.5 text-sm text-slate-700">{meta(cmd.language).native}</span>}
-          : <b dir="auto">“{cmd.transcript}”</b>
+          {cmd.language && <span translate="no" className="mx-1 rounded bg-slate-100 px-2 py-0.5 text-sm text-slate-700">{meta(cmd.language).native}</span>}
+          : <b dir="auto" translate="no">“{cmd.transcript}”</b>
         </div>
       )}
 

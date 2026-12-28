@@ -148,6 +148,7 @@ export default function Owner() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             data-testid="lang-switch"
+            translate="no"
             onClick={() => setLangOpen((v) => !v)}
             aria-label={L('changeLanguage')}
             aria-expanded={langOpen}
@@ -166,6 +167,7 @@ export default function Owner() {
             {LANGS.map((l) => (
               <button
                 key={l.code}
+                translate="no"
                 data-testid={`switch-lang-${l.code}`}
                 disabled={langBusy}
                 onClick={() => switchLanguage(l.code)}
